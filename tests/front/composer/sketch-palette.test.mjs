@@ -208,3 +208,75 @@ describe('sketch theme-independent colors and enriched options', () => {
     assert.equal(touchObject(hl, 50, 140, 8), false);
   });
 });
+
+describe('sketch labels', () => {
+  it('uses the shared catalog and preserves the French and English palette labels', async () => {
+    const I = await import('../../../web/js/i18n/i18n-pure.ts');
+    const { TEXTS } = await import('../../../web/js/i18n/i18n-readers-pure.ts');
+    const labels = {
+      'crq.ton_blue': ['Bleu', 'Blue'],
+      'crq.ton_yellow': ['Jaune', 'Yellow'],
+      'crq.ton_orange': ['Orange', 'Orange'],
+      'crq.ton_pink': ['Rose', 'Pink'],
+      'crq.ton_gray': ['Gris', 'Gray'],
+      'crq.ton_ink': ['Encre', 'Ink'],
+      'crq.stroke_thin': ['Fin', 'Thin'],
+      'crq.stroke_medium': ['Moyen', 'Medium'],
+      'crq.stroke_thick': ['Épais', 'Thick'],
+      'crq.tool_ellipse': ['◯ Ellipse', '◯ Ellipse'],
+      'crq.tool_ellipse_tip': ['Tracer un cercle ou une ellipse (double-clic pour écrire)', 'Draw a circle or ellipse (double-click inside to label)'],
+      'crq.tool_line': ['╱ Ligne', '╱ Line'],
+      'crq.tool_line_tip': ['Tracer une ligne droite', 'Draw a straight line'],
+      'crq.tool_highlighter': ['🖍 Surligneur', '🖍 Highlighter'],
+      'crq.tool_highlighter_tip': ['Surligner une zone à main levée', 'Highlight an area freehand'],
+      'crq.ton_custom': ['Couleur personnalisée', 'Custom color'],
+      'crq.ton_custom_tip': ['Choisir une couleur libre', 'Pick a custom color'],
+      'crq.stroke_dashed': ['Trait en pointillés', 'Dashed stroke'],
+      'crq.stroke_dashed_tip': ['Basculer trait continu / pointillés', 'Toggle solid / dashed stroke'],
+      'crq.redo': ['↷ Rétablir', '↷ Redo'],
+      'crq.redo_tip': ['Rétablir le geste annulé (Ctrl + Y)', 'Redo undone stroke (Ctrl + Y)'],
+    };
+    const previous = I.currentAppLanguage();
+    try {
+      await withFakeDom(async () => {
+        const { sketchZone } = await import('../../../web/js/composer/sketch.ts');
+        for (const language of ['fr', 'en', 'fr']) {
+          I.setAppLanguage(language);
+          const expected = (key) => labels[key][language === 'fr' ? 0 : 1];
+          for (const key of Object.keys(labels)) {
+            assert.equal(TEXTS[language][key], expected(key), `${language}: ${key} in readers catalog`);
+            assert.equal(I.tp(key), expected(key), `${language}: ${key} through active catalog`);
+          }
+          const zone = sketchZone({ attachments: { replaceOrAdd: () => {} } });
+          const nodes = findAll(zone.envelope, () => true);
+          const toneKeys = { bleu: 'blue', jaune: 'yellow', orange: 'orange', rose: 'pink', gris: 'gray', noir: 'ink' };
+          for (const [id, suffix] of Object.entries(toneKeys)) {
+            const label = expected(`crq.ton_${suffix}`);
+            const swatch = nodes.find(el => el.dataset.tone === id);
+            assert.equal(TONES.find(t => t.id === id).label, label);
+            assert.equal(swatch.getAttribute('aria-label'), label);
+            assert.equal(swatch.getAttribute('title'), label);
+          }
+          const widths = nodes.filter(el => el.classList.contains('sk-width-btn'));
+          for (const [index, suffix] of ['thin', 'medium', 'thick'].entries()) {
+            const label = expected(`crq.stroke_${suffix}`);
+            assert.equal(STROKE_WIDTHS[index].label, label);
+            assert.equal(widths[index].getAttribute('aria-label'), label);
+            assert.equal(widths[index].getAttribute('title'), label);
+          }
+          for (const key of ['crq.tool_ellipse', 'crq.tool_line', 'crq.tool_highlighter', 'crq.redo']) {
+            const button = nodes.find(el => el.tagName === 'BUTTON' && el.textContent === expected(key));
+            assert.equal(button?.getAttribute('title'), expected(`${key}_tip`));
+          }
+          for (const [cls, key] of [['sk-color-input', 'crq.ton_custom'], ['sk-dash-btn', 'crq.stroke_dashed']]) {
+            const control = nodes.find(el => el.classList.contains(cls));
+            assert.equal(control?.getAttribute('aria-label'), expected(key));
+            assert.equal(control?.getAttribute('title'), expected(`${key}_tip`));
+          }
+        }
+      });
+    } finally {
+      I.setAppLanguage(previous);
+    }
+  });
+});
